@@ -13,8 +13,14 @@ COPY server.js ./
 COPY data/ ./data/
 COPY public/ ./public/
 
+# 关键修复：从 NAS / SMB 共享复制进来的文件可能带 0600、属 root 的权限，
+# 以非 root 的 node 用户运行时就会报 EACCES: open '/app/server.js'。
+# 这里统一授予属主为 node，并补上全局读/执行位（a+rX 只给目录加 x）。
+RUN chown -R node:node /app && chmod -R a+rX /app
+
 ENV PORT=3000
 ENV NODE_ENV=production
+ENV HOME=/home/node
 
 EXPOSE 3000
 
