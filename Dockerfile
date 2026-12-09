@@ -9,6 +9,7 @@ RUN npm ci --omit=dev
 FROM node:18-alpine
 WORKDIR /app
 COPY --from=builder /app/node_modules ./node_modules
+COPY package.json ./
 COPY server.js ./
 COPY data/ ./data/
 COPY public/ ./public/

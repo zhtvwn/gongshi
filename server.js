@@ -2,7 +2,14 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 
-const pkg = require('./package.json');
+// 版本号仅用于 /api/health 展示，缺失时不应影响服务启动
+let pkg = { version: 'unknown' };
+try {
+  pkg = require('./package.json');
+} catch (err) {
+  console.warn('package.json 未找到，版本号将显示为 unknown');
+}
+
 const app = express();
 const PORT = process.env.PORT || 3333;
 
