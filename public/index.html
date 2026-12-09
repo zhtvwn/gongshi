@@ -55,6 +55,9 @@ main{max-width:var(--content-max-width);margin:0 auto;padding:10px 8px}
 .mode-btn{padding:7px 11px;border:1.5px solid var(--border);border-radius:18px;background:var(--mode-bg);cursor:pointer;font-size:.78rem;font-weight:600;transition:.15s;white-space:nowrap;min-height:34px;flex-shrink:0;-webkit-tap-highlight-color:transparent;outline:none;touch-action:manipulation;color:var(--text)}
 .mode-btn:active{border-color:#aaa}
 .mode-btn.active{border-color:var(--text);background:var(--text);color:#fff}
+/* 普通操作按钮：与 mode-btn 外观一致，但不参与模式切换 */
+.btn{padding:7px 11px;border:1.5px solid var(--border);border-radius:18px;background:var(--mode-bg);cursor:pointer;font-size:.78rem;font-weight:600;transition:.15s;white-space:nowrap;min-height:34px;-webkit-tap-highlight-color:transparent;outline:none;touch-action:manipulation;color:var(--text)}
+.btn:active{border-color:#aaa}
 
 /* ======== 加载动画 ======== */
 .loading{text-align:center;padding:40px 16px;color:var(--sub);font-size:1rem}
@@ -476,7 +479,7 @@ main{max-width:var(--content-max-width);margin:0 auto;padding:10px 8px}
         <div class="q-title" id="gf-title"></div>
         <div class="gf-formula" id="gf-formula"></div>
         <input class="gapfill-input" id="gf-input" placeholder="输入缺失部分" onkeydown="if(event.key==='Enter')checkGapfill()">
-        <button class="mode-btn" style="margin-top:8px" onclick="checkGapfill()">确认</button>
+        <button class="btn" style="margin-top:8px" onclick="checkGapfill()">确认</button>
         <div class="gapfill-result" id="gf-result"></div>
       </div>
       <div class="gapfill-nav">
@@ -640,7 +643,11 @@ async function init() {
   await renderBrowse();
   bindEvents();
   ensureKbHandler();
-  }catch(e){console.error('Init error:',e);}
+  }catch(e){
+    console.error('Init error:',e);
+    var c=el('browse-view');
+    if(c)c.innerHTML='<div style="text-align:center;padding:40px;color:var(--sub)">公式数据加载失败<br><span style="font-size:.8rem">请确认 NAS 服务已启动、地址可访问</span><br><br><button class="mode-btn" onclick="location.reload()" style="cursor:pointer">重新加载</button></div>';
+  }
 }
 let flashInited=false,gapfillInited=false,quizInited=false,convertInited=false,periodicInited=false;
 function bindEvents() {
@@ -706,6 +713,7 @@ function bindEvents() {
     if(currentMode==='gapfill'){gapfillIndex=0;renderGapfill();}
   }));
   document.querySelectorAll('.mode-btn').forEach(b=>b.addEventListener('click',async function(){
+    if(!this.dataset.mode)return; // 只有带 data-mode 的按钮才切换模式
     // 从单位换算/元素周期表切回学科模式时，复位顶部标签到"全部"
     if(currentMode==='convert'||currentMode==='periodic'){
       document.querySelectorAll('#subject-tabs .tab-btn').forEach(x=>x.classList.remove('active'));
@@ -741,7 +749,11 @@ function bindEvents() {
       else{quizIndex=0;quizScore=0;quizTotal=0;quizAnswered=false;renderQuiz();}
     }
   }));
-  document.getElementById('search').addEventListener('input',renderBrowse);
+  document.getElementById('search').addEventListener('input',function(){
+    // 防抖：避免每次按键都请求接口
+    if(window.__searchTimer)clearTimeout(window.__searchTimer);
+    window.__searchTimer=setTimeout(renderBrowse,220);
+  });
   document.querySelectorAll('.flash-filter').forEach(b=>b.addEventListener('click',function(){
     document.querySelectorAll('.flash-filter').forEach(x=>x.classList.remove('active'));
     this.classList.add('active');
@@ -760,14 +772,18 @@ function bindEvents() {
 }
 
 // ============ BROWSE ============
+let browseSeq = 0; // 请求序号：丢弃过期响应，避免搜索时结果乱序
 async function renderBrowse() {
   try{
   const container=el('browse-view');
   if(!container)return;
+  const seq=++browseSeq;
   const keyword = (el('search')||{}).value||'';
   const f = await loadFormulas(currentTab, currentGrade, keyword.trim());
+  if(seq!==browseSeq)return; // 已有更新的请求
   if(f.length===0){
-    container.innerHTML='<div style="text-align:center;padding:40px;color:var(--sub)">没有找到匹配的公式，请尝试其他关键词</div>';
+    var emptyTip = keyword.trim() ? '没有找到匹配的公式，请尝试其他关键词' : '当前筛选条件下暂无公式';
+    container.innerHTML='<div style="text-align:center;padding:40px;color:var(--sub)">'+emptyTip+'</div>';
     return;
   }
   const subNames={math:'数学',physics:'物理',chemistry:'化学'};
@@ -786,7 +802,11 @@ async function renderBrowse() {
       <div class="desc">${x.desc}</div>
     </div>`
   ).join('');
-  }catch(e){console.error('renderBrowse error:',e);}
+  }catch(e){
+    console.error('renderBrowse error:',e);
+    const c=el('browse-view');
+    if(c)c.innerHTML='<div style="text-align:center;padding:40px;color:var(--sub)">加载失败，无法连接服务器<br><br><button class="mode-btn" onclick="renderBrowse()" style="cursor:pointer">重试</button></div>';
+  }
 }
 
 // ============ FLASHCARD ============
@@ -804,6 +824,8 @@ function renderFlashcard() {
   if(flashList.length===0){
     var ffe=el('flash-front');if(ffe)ffe.textContent='暂无公式';
     var fbe=el('flash-back');if(fbe)fbe.textContent='';
+    var fve=el('flash-variants');if(fve)fve.textContent='';
+    var fde=el('flash-desc');if(fde)fde.textContent='';
     var fce=el('flash-counter');if(fce)fce.textContent='0 / 0';
     return;
   }
@@ -834,13 +856,18 @@ function getGapfillData() {
   let result = formulas;
   if (currentTab !== 'all') result = result.filter(f => f.subject === currentTab);
   if (currentGrade !== 'all') result = result.filter(f => f.grade === parseInt(currentGrade));
-  return result;
+  // 只保留含 "=" 的公式：否则无空可填，用户需要整句背诵
+  return result.filter(f => typeof f.formula === 'string' && f.formula.indexOf('=') > 0);
 }
 function renderGapfill() {
   try{
   gapfillList = getGapfillData();
   if(gapfillList.length===0){
     var gte=el('gf-title');if(gte)gte.textContent='暂无题目';
+    var gfe0=el('gf-formula');if(gfe0)gfe0.textContent='';
+    var gie0=el('gf-input');if(gie0)gie0.value='';
+    var gre0=el('gf-result');if(gre0){gre0.textContent='';gre0.style.color='';}
+    var gce0=el('gf-counter');if(gce0)gce0.textContent='0 / 0';
     return;
   }
   if(gapfillIndex>=gapfillList.length)gapfillIndex=0;
@@ -877,7 +904,7 @@ function checkGapfill() {
   const answer=document.getElementById('gapfill-card')._answer||'';
   const resultEl=document.getElementById('gf-result');
   if(!input){resultEl.textContent='请输入答案';resultEl.style.color='#e74c3c';return;}
-  const norm=s=>s.replace(/\s+/g,'').replace(/[（）]/g,'(').replace(/×/g,'*').replace(/÷/g,'/').toLowerCase();
+  const norm=s=>s.replace(/\s+/g,'').replace(/（/g,'(').replace(/）/g,')').replace(/×/g,'*').replace(/÷/g,'/').toLowerCase();
   if(norm(input)===norm(answer)||input===answer){
     resultEl.textContent='正确！答案：'+answer;
     resultEl.style.color='var(--accent-chemistry)';
@@ -906,7 +933,8 @@ function renderQuiz() {
     var qte=el('quiz-title');if(qte)qte.textContent='';
     var qfe=el('quiz-formula');if(qfe)qfe.textContent='';
     var qoe=el('quiz-options');if(qoe)qoe.innerHTML='';
-    var qre=el('quiz-result');if(qre)qre.innerHTML=`<div style="text-align:center;padding:30px;font-size:1.2rem">恭喜完成所有题目！<br><br>得分：${quizScore}/${quizTotal}<br><br><button class="mode-btn" onclick="initQuiz()" style="cursor:pointer">重新开始</button></div>`;
+    var qne=el('quiz-next');if(qne)qne.classList.add('hidden');
+    var qre=el('quiz-result');if(qre)qre.innerHTML=`<div style="text-align:center;padding:30px;font-size:1.2rem">恭喜完成所有题目！<br><br>得分：${quizScore}/${quizTotal}<br><br><button class="btn" onclick="initQuiz()" style="cursor:pointer">重新开始</button></div>`;
     return;
   }
   quizAnswered=false;
@@ -939,6 +967,7 @@ function answerQuiz(ell,correct) {
     });
   }
   var re=el('quiz-result');if(re){re.textContent=correct?'回答正确！':('回答错误！正确答案是：'+shuffledQuiz[quizIndex].name);re.style.color=correct?'var(--accent-chemistry)':'var(--accent-math)';}
+  var se2=el('quiz-score');if(se2)se2.textContent=`第 ${quizIndex+1}/${shuffledQuiz.length} 题 | 得分：${quizScore}/${quizTotal}`;
   var ne=el('quiz-next');if(ne)ne.classList.remove('hidden');
 }
 function nextQuiz() { quizIndex++; renderQuiz(); }
@@ -1070,6 +1099,9 @@ function filterPeriodic(cat){
   items.forEach(function(x){x.classList.toggle('active',x.dataset.cat===cat);});
   renderPeriodicTable();
   renderPtList();
+  // 已打开的闪卡/测验面板同步刷新为新筛选范围
+  if(ptActivePanel==='flash'&&el('pt-flashcard-panel')&&el('pt-flashcard-panel').classList.contains('show'))initPtFlashcards();
+  else if(ptActivePanel==='quiz'&&el('pt-quiz-panel')&&el('pt-quiz-panel').classList.contains('show'))initPtQuiz();
 }
 
 function switchColorMode(mode){
@@ -1297,6 +1329,10 @@ function renderPtList(){
   var cats=Object.keys(CAT_COLORS);
   var filtered=periodicFilter==='all'?periodicTable:periodicTable.filter(function(e){return e.cat===periodicFilter;});
   filtered=filtered.sort(function(a,b){return a.z-b.z;});
+  if(filtered.length===0){
+    grid.innerHTML='<div style="text-align:center;padding:40px;color:var(--sub)">暂无数据</div>';
+    return;
+  }
   grid.innerHTML=filtered.map(function(e){
     var bgStyle='';
     if(ptColorMode==='state'){
@@ -1400,7 +1436,7 @@ function renderPtQuiz(){
     var se=el('ptq-score');if(se)se.textContent='测验完成！总分：'+ptqScore+'/'+ptqTotal;
     var sy=el('ptq-symbol');if(sy)sy.textContent='';
     var oo=el('ptq-options');if(oo)oo.innerHTML='';
-    var re=el('ptq-result');if(re)re.innerHTML='<div style="text-align:center;padding:20px;font-size:1rem">全部完成！<br><br>得分：'+ptqScore+'/'+ptqTotal+'<br><br><button class="mode-btn" onclick="initPtQuiz()" style="cursor:pointer">重新开始</button></div>';
+    var re=el('ptq-result');if(re)re.innerHTML='<div style="text-align:center;padding:20px;font-size:1rem">全部完成！<br><br>得分：'+ptqScore+'/'+ptqTotal+'<br><br><button class="btn" onclick="initPtQuiz()" style="cursor:pointer">重新开始</button></div>';
     var ne=el('ptq-next');if(ne)ne.classList.add('hidden');
     return;
   }
@@ -1434,6 +1470,7 @@ function answerPtQuiz(optEl,selectedZ,correctZ){
       if(Number(o.dataset.z)===correctZ)o.classList.add('correct');
     });
   }
+  var se2=el('ptq-score');if(se2)se2.textContent='第 '+(ptqIndex+1)+'/'+ptqList.length+' 题 | 得分：'+ptqScore+'/'+ptqTotal;
   var cur=periodicTable.find(function(e){return e.z===correctZ;});
   var re=el('ptq-result');if(re){
     re.textContent=isCorrect?'正确！':('错误！正确答案：'+(cur?cur.name:''));
@@ -1448,6 +1485,9 @@ let kbHandler=null;
 function ensureKbHandler(){
   if(kbHandler)document.removeEventListener('keydown',kbHandler);
   kbHandler=function(e){
+    // 输入框内不触发模式快捷键（否则在搜索/填空时按空格、方向键会误操作）
+    var t=e.target;
+    if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable))return;
     if(currentMode==='flashcard'){
       if(e.key==='ArrowRight'){e.preventDefault();nextFlash();}
       else if(e.key==='ArrowLeft'){e.preventDefault();prevFlash();}

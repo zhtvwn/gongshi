@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 
+const pkg = require('./package.json');
 const app = express();
 const PORT = process.env.PORT || 3333;
 
@@ -132,9 +133,14 @@ app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'gongshi-formula',
-    version: require('./package.json').version,
+    version: pkg.version,
     formulas: formulas.length
   });
+});
+
+// 未匹配的 /api 路径返回 JSON 404（避免落到 SPA 首页返回 HTML）
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: '接口不存在', path: req.originalUrl });
 });
 
 // SPA fallback

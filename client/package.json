@@ -1,6 +1,6 @@
 {
   "name": "gongshi-client",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "初中数理化公式手册 - 桌面瘦客户端（连接 NAS 上的服务）",
   "main": "main.js",

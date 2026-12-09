@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   gonshi:
     build: .
@@ -9,6 +7,7 @@ services:
     restart: unless-stopped
     environment:
       - PORT=3000
-    # 如需持久化修改数据，可挂载 data 目录
+      - TZ=Asia/Shanghai
+    # 只读挂载 data 目录，便于在 NAS 上直接改数据后重启生效
     volumes:
       - ./data:/app/data:ro
